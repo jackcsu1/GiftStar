@@ -3,6 +3,7 @@ import { cors } from "hono/cors";
 import { unfurl, parseProductHtml, isAgentUrl, isAmazonPage, type Unfurled } from "./unfurl";
 import { suggestIdeas, identifyPhoto, identifyScreenshot } from "./ai";
 import { sameThing, similarThing } from "./dupes";
+import { normalizeExclusions, validateDraw, type AssignmentInput, type ExclusionInput } from "./draws";
 
 export type Env = {
   DB: D1Database;
@@ -268,6 +269,71 @@ app.put("/api/admin/assignments", admin, async (c) => {
   return c.json({ ok: true });
 });
 
+// Named draws (Secret Santa and any later family group). Admin sees every
+// pair so they can enter or replace a draw. Signed-in routes below never do.
+app.get("/api/admin/draws", admin, async (c) => {
+  const [draws, assignments, exclusions] = await Promise.all([
+    all<{ id: string; name: string; created_at: number }>(c.env.DB, "SELECT id, name, created_at FROM draws ORDER BY created_at, name"),
+    all<{ draw_id: string; giver_id: string; recipient_id: string }>(c.env.DB, "SELECT draw_id, giver_id, recipient_id FROM draw_assignments"),
+    all<{ draw_id: string; person_a: string; person_b: string }>(c.env.DB, "SELECT draw_id, person_a, person_b FROM draw_exclusions"),
+  ]);
+  return c.json({
+    draws: draws.map((d) => ({
+      ...d,
+      assignments: assignments.filter((a) => a.draw_id === d.id).map(({ giver_id, recipient_id }) => ({ giver_id, recipient_id })),
+      exclusions: exclusions.filter((e) => e.draw_id === d.id).map(({ person_a, person_b }) => ({ person_a, person_b })),
+    })),
+  });
+});
+
+app.put("/api/admin/draws", admin, async (c) => {
+  const b = await body(c);
+  const name = text(b.name, 80);
+  if (!name) fail(400, "Name the draw.");
+  if (!Array.isArray(b.assignments)) fail(400, "Expected a list of assignments.");
+  const exclusions = Array.isArray(b.exclusions) ? (b.exclusions as ExclusionInput[]) : [];
+  const people = await all<{ id: string; name: string }>(c.env.DB, "SELECT id, name FROM people");
+  const names = new Map(people.map((p) => [p.id, p.name]));
+  const problem = validateDraw(b.assignments as AssignmentInput[], exclusions, names);
+  if (problem) fail(400, problem);
+
+  let id = text(b.id, 64);
+  if (id) {
+    if (!(await first(c.env.DB, "SELECT 1 FROM draws WHERE id = ?", id))) fail(404, "That draw is gone.");
+  } else {
+    const existing = await first<{ id: string }>(c.env.DB, "SELECT id FROM draws WHERE name = ?", name);
+    id = existing?.id || uid();
+  }
+  if (await first(c.env.DB, "SELECT 1 FROM draws WHERE name = ? AND id != ?", name, id)) fail(400, "There's already a draw with that name.");
+
+  const storedExclusions = normalizeExclusions(
+    exclusions.map((e) => ({ person_a: text(e.person_a, 64), person_b: text(e.person_b, 64) })),
+  );
+  const stmts = [
+    c.env.DB.prepare(
+      "INSERT INTO draws (id, name, created_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name",
+    ).bind(id, name, now()),
+    c.env.DB.prepare("DELETE FROM draw_assignments WHERE draw_id = ?").bind(id),
+    c.env.DB.prepare("DELETE FROM draw_exclusions WHERE draw_id = ?").bind(id),
+  ];
+  for (const raw of b.assignments as AssignmentInput[]) {
+    stmts.push(
+      c.env.DB.prepare("INSERT INTO draw_assignments (draw_id, giver_id, recipient_id) VALUES (?, ?, ?)").bind(
+        id,
+        text(raw.giver_id, 64),
+        text(raw.recipient_id, 64),
+      ),
+    );
+  }
+  for (const e of storedExclusions) {
+    stmts.push(
+      c.env.DB.prepare("INSERT INTO draw_exclusions (draw_id, person_a, person_b) VALUES (?, ?, ?)").bind(id, e.person_a, e.person_b),
+    );
+  }
+  await c.env.DB.batch(stmts);
+  return c.json({ id });
+});
+
 // ---------- Signed-in routes ----------
 
 const authed = async (c: C, next: Next) => {
@@ -327,7 +393,7 @@ app.get("/api/me", async (c) => {
 app.get("/api/home", async (c) => {
   const me = c.get("me");
   const occ = c.env.OCCASION;
-  const [people, assignment, removed, unanswered, answers, myClaims] = await Promise.all([
+  const [people, assignment, myDraws, removed, unanswered, answers, myClaims] = await Promise.all([
     all(
       c.env.DB,
       `SELECT ${PUBLIC_PERSON},
@@ -347,6 +413,17 @@ app.get("/api/home", async (c) => {
       occ,
       me.id,
       me.in_drawing,
+    ),
+    // Only the signed-in giver's recipients. Never who drew them, and never anyone else's pair.
+    all<{ id: string; name: string; recipient_id: string; recipient_name: string }>(
+      c.env.DB,
+      `SELECT d.id AS id, d.name AS name, p.id AS recipient_id, p.name AS recipient_name
+       FROM draw_assignments a
+       JOIN draws d ON d.id = a.draw_id
+       JOIN people p ON p.id = a.recipient_id
+       WHERE a.giver_id = ?
+       ORDER BY d.created_at, d.name`,
+      me.id,
     ),
     all(
       c.env.DB,
@@ -383,6 +460,7 @@ app.get("/api/home", async (c) => {
     me: { id: me.id, name: me.name, is_kid: me.is_kid, in_drawing: me.in_drawing, is_admin: me.is_admin },
     people,
     assignment,
+    my_draws: myDraws.map((d) => ({ id: d.id, name: d.name, recipient: { id: d.recipient_id, name: d.recipient_name } })),
     removed,
     unanswered: unanswered?.n ?? 0,
     answers,
