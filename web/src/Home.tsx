@@ -155,7 +155,6 @@ function BuyingFor({ person, group }: { person: Recipient; group?: string | null
           <h2>{shown} →</h2>
         </span>
       </button>
-      <p className="small muted">And everyone shops for the kids!</p>
     </div>
   );
 }
