@@ -1,0 +1,38 @@
+name: Check name-drawing roster names
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  names:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - name: Require an exact roster match before this draw can ship
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::Cloudflare secrets are not available, so the roster names were not checked."
+            exit 1
+          fi
+          id=$(npx wrangler d1 list --json | jq -r '.[] | select(.name=="giftstar") | .uuid')
+          if [ -z "$id" ]; then
+            echo "::error::Could not find the giftstar database."
+            exit 1
+          fi
+          sed -i "s/00000000-0000-0000-0000-000000000000/$id/" wrangler.toml
+          npx wrangler d1 execute giftstar --remote --json --command "SELECT (SELECT COUNT(*) FROM people WHERE name = 'Chelsea') AS chelsea, (SELECT COUNT(*) FROM people WHERE name = 'Allison') AS allison, (SELECT COUNT(*) FROM people WHERE name = 'Britt') AS britt, (SELECT COUNT(*) FROM people WHERE name = 'Matt') AS matt, (SELECT COUNT(*) FROM people WHERE name = 'Grandpa Roger') AS grandpa_roger" > counts.json
+          jq '.[0].results[0]' counts.json
+          jq -e '.[0].results[0] | .chelsea == 1 and .allison == 1 and .britt == 1 and .matt == 1 and .grandpa_roger == 1' counts.json

@@ -5,10 +5,12 @@ import { groupByHousehold } from "./Join";
 import { Avatar, Loading, useToast } from "./ui";
 import { go } from "./router";
 
+type Recipient = { id: string; name: string; household?: string };
 type HomeData = {
   me: { id: string; name: string; is_kid: number; in_drawing: number; is_admin: number };
   people: (PersonSummary & { ideas: number; signed_in: number })[];
-  assignment: { id: string; name: string } | null;
+  assignment: Recipient | null;
+  my_draws: { id: string; name: string; recipient: Recipient }[];
   removed: { id: string; title: string; owner_id: string; owner_name: string }[];
   unanswered: number;
   answers: { id: string; question: string; answer: string; target_id: string; target_name: string }[];
@@ -29,31 +31,24 @@ export function Home() {
   const mine = data.people.find((p) => p.id === me.id);
   const others = data.people.filter((p) => p.id !== me.id);
   const shoppingByPerson = groupBy(data.myClaims, (c) => c.owner_name);
+  const draws = data.my_draws ?? [];
+  const cards = [
+    ...(data.assignment ? [{ key: "occasion", person: data.assignment }] : []),
+    ...draws.map((d) => ({ key: d.id, person: d.recipient })),
+  ];
 
   return (
     <div className="stack-lg">
       <h1 style={{ paddingTop: 20 }}>Merry Christmas, {me.name.replace(/^(Grandpa|Grandma)\s+/, "")}!</h1>
 
-      {!!me.in_drawing && (
+      {cards.map((card) => (
+        <BuyingFor key={card.key} person={card.person} group={cards.length > 1 ? card.person.household : null} />
+      ))}
+      {cards.length === 0 && !!me.in_drawing && (
         <div className="card highlight stack">
-          {data.assignment ? (
-            <>
-              <p className="small muted" style={{ fontWeight: 700 }}>
-                THIS CHRISTMAS YOU'RE BUYING FOR
-              </p>
-              <button className="person" style={{ background: "transparent", border: 0, boxShadow: "none", padding: 0 }} onClick={() => go(`/p/${data.assignment!.id}`)}>
-                <span className="row">
-                  <Avatar id={data.assignment.id} name={data.assignment.name} />
-                  <h2>{data.assignment.name} →</h2>
-                </span>
-              </button>
-              <p className="small muted">And everyone shops for the kids!</p>
-            </>
-          ) : (
-            <p>
-              <strong>Cathy drawing names soon - stay tuned!</strong>
-            </p>
-          )}
+          <p>
+            <strong>Cathy drawing names soon - stay tuned!</strong>
+          </p>
         </div>
       )}
 
@@ -138,6 +133,29 @@ export function Home() {
         </div>
       )}
       {codes && <FamilyCodes onClose={() => setCodes(false)} />}
+    </div>
+  );
+}
+
+function BuyingFor({ person, group }: { person: Recipient; group?: string | null }) {
+  const shown = person.name.replace(/^(Grandpa|Grandma)\s+/, "");
+  return (
+    <div className="card highlight stack">
+      {group && (
+        <p className="small muted" style={{ fontWeight: 700 }}>
+          {group}
+        </p>
+      )}
+      <p className="small muted" style={{ fontWeight: 700 }}>
+        THIS CHRISTMAS YOU'RE BUYING FOR
+      </p>
+      <button className="person" style={{ background: "transparent", border: 0, boxShadow: "none", padding: 0 }} onClick={() => go(`/p/${person.id}`)}>
+        <span className="row">
+          <Avatar id={person.id} name={person.name} />
+          <h2>{shown} →</h2>
+        </span>
+      </button>
+      <p className="small muted">And everyone shops for the kids!</p>
     </div>
   );
 }
