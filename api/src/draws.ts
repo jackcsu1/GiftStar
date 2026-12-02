@@ -1,4 +1,4 @@
-// Pure checks for a named Secret Santa draw. The API rejects a save that fails
+// Pure checks for a named drawing. The API rejects a save that fails
 // these, before it replaces any stored pairs.
 
 export type AssignmentInput = { giver_id?: unknown; recipient_id?: unknown };

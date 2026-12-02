@@ -22,7 +22,7 @@ export function Admin() {
   const [pairs, setPairs] = useState<Record<string, string>>({});
   const [draws, setDraws] = useState<Draw[]>([]);
   const [drawId, setDrawId] = useState("");
-  const [drawName, setDrawName] = useState("Secret Santa 2026");
+  const [drawName, setDrawName] = useState("Christmas 2026");
   const [rows, setRows] = useState<Row[]>([
     { giver_id: "", recipient_id: "" },
     { giver_id: "", recipient_id: "" },
@@ -43,7 +43,7 @@ export function Admin() {
       setDraws(drawsRes.draws);
       if (!editorReady.current) {
         editorReady.current = true;
-        const current = drawsRes.draws.find((draw) => draw.id === "secret-santa-2026") || drawsRes.draws[0];
+        const current = drawsRes.draws.find((draw) => draw.id === "christmas-2026-names") || drawsRes.draws[0];
         if (current) {
           setDrawId(current.id);
           setDrawName(current.name);
@@ -99,14 +99,6 @@ export function Admin() {
     setExcluded(draw.exclusions.map((e) => ({ ...e })));
     setDrawError("");
   };
-  const personChoices = (skip: string) =>
-    data.people
-      .filter((p) => p.id !== skip)
-      .map((p) => (
-        <option key={p.id} value={p.id}>
-          {p.name}
-        </option>
-      ));
 
   const grownups = data.people.filter((p) => p.in_drawing);
   const receiving = Object.values(pairs).filter(Boolean);
@@ -238,88 +230,87 @@ export function Admin() {
       </div>
 
       <div className="stack">
-        <h2>Secret Santa draws</h2>
+        <h2>{drawName.trim() || "Name drawing"}</h2>
+        {draws.length > 0 && (
+            <select
+              aria-label="Which drawing"
+              value={drawId}
+              onChange={(e) => {
+                const next = draws.find((d) => d.id === e.target.value);
+                if (next) applyDraw(next);
+                else {
+                  setDrawId("");
+                  setDrawName("");
+                  setRows([
+                    { giver_id: "", recipient_id: "" },
+                    { giver_id: "", recipient_id: "" },
+                  ]);
+                  setExcluded([]);
+                  setDrawError("");
+                }
+              }}
+            >
+              {draws.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+              <option value="">New drawing</option>
+            </select>
+        )}
         <p className="small muted">
-          Each person gives once and receives once. An excluded pair can't draw each other, in either direction. Saving replaces that draw. Everyone else only sees the person they drew.
+          Each person gives once and receives once. An excluded pair can't draw each other, in either direction. Everyone else only sees the person they drew.
         </p>
-        {draws.map((draw) => (
-          <div key={draw.id} className="card stack">
-            <strong>{draw.name}</strong>
-            {draw.assignments.map((a) => (
-              <div key={a.giver_id}>
-                {nameOf(a.giver_id)} → {nameOf(a.recipient_id)}
-              </div>
-            ))}
-            {draw.exclusions.length > 0 && (
-              <p className="small muted">
-                Excluded: {draw.exclusions.map((e) => `${nameOf(e.person_a)} and ${nameOf(e.person_b)}`).join("; ")}
-              </p>
-            )}
-          </div>
-        ))}
         <div className="card stack">
-          {draws.length > 0 && (
+          {!drawId && (
             <label>
-              Draw
-              <select
-                value={drawId}
-                onChange={(e) => {
-                  const next = draws.find((d) => d.id === e.target.value);
-                  if (next) applyDraw(next);
-                  else {
-                    setDrawId("");
-                    setDrawName("");
-                    setRows([
-                      { giver_id: "", recipient_id: "" },
-                      { giver_id: "", recipient_id: "" },
-                    ]);
-                    setExcluded([]);
-                    setDrawError("");
-                  }
-                }}
-              >
-                {draws.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-                <option value="">New draw</option>
-              </select>
+              Group
+              <input value={drawName} onChange={(e) => setDrawName(e.target.value)} placeholder="Christmas 2026" />
             </label>
           )}
-          <label>
-            Name
-            <input value={drawName} onChange={(e) => setDrawName(e.target.value)} placeholder="Secret Santa 2026" />
-          </label>
           {rows.map((row, i) => (
-            <div key={i} className="row">
-              <select
-                aria-label={`Giver ${i + 1}`}
-                style={{ flex: 1, minWidth: 120 }}
-                value={row.giver_id}
-                onChange={(e) => setRows(rows.map((r, j) => (j === i ? { ...r, giver_id: e.target.value } : r)))}
-              >
-                <option value="">Giver</option>
-                {personChoices(row.recipient_id)}
-              </select>
+            <label key={row.giver_id || i} className="row" style={{ flexDirection: "row", alignItems: "center" }}>
+              <span style={{ width: 130 }}>{row.giver_id ? nameOf(row.giver_id) : "Someone"}</span>
               <span className="muted">→</span>
               <select
-                aria-label={`Recipient ${i + 1}`}
-                style={{ flex: 1, minWidth: 120 }}
+                aria-label={`${row.giver_id ? nameOf(row.giver_id) : "Someone"} is buying for`}
+                style={{ flex: 1, minWidth: 140 }}
                 value={row.recipient_id}
                 onChange={(e) => setRows(rows.map((r, j) => (j === i ? { ...r, recipient_id: e.target.value } : r)))}
               >
-                <option value="">Recipient</option>
-                {personChoices(row.giver_id)}
+                <option value="">Not set</option>
+                {rows
+                  .filter((other) => other.giver_id && other.giver_id !== row.giver_id)
+                  .map((other) => (
+                    <option key={other.giver_id} value={other.giver_id}>
+                      {nameOf(other.giver_id)}
+                    </option>
+                  ))}
               </select>
-              <button className="btn small ghost" type="button" onClick={() => setRows(rows.filter((_, j) => j !== i))} disabled={rows.length <= 2}>
-                Remove
-              </button>
-            </div>
+              {rows.length > 2 && (
+                <button className="btn small ghost" type="button" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
+                  Remove
+                </button>
+              )}
+            </label>
           ))}
-          <button className="btn small" type="button" onClick={() => setRows([...rows, { giver_id: "", recipient_id: "" }])}>
-            Add person
-          </button>
+          <select
+            aria-label="Add someone to this drawing"
+            value=""
+            onChange={(e) => {
+              if (!e.target.value) return;
+              setRows([...rows, { giver_id: e.target.value, recipient_id: "" }]);
+            }}
+          >
+            <option value="">Add someone…</option>
+            {data.people
+              .filter((p) => !rows.some((r) => r.giver_id === p.id))
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+          </select>
           <h3>Don't pair</h3>
           {excluded.map((pair, i) => (
             <div key={i} className="row">
@@ -372,7 +363,7 @@ export function Admin() {
                     {
                       id: drawId || undefined,
                       name: drawName.trim(),
-                      assignments: rows.filter((r) => r.giver_id || r.recipient_id),
+                      assignments: rows.filter((r) => r.giver_id && r.recipient_id),
                       exclusions: excluded.filter((e) => e.person_a || e.person_b),
                     },
                     { admin: true },
@@ -383,10 +374,10 @@ export function Admin() {
                   throw e;
                 }
                 await load();
-              }, "Saved. Each person sees only the name they drew.")
+              }, "Saved. Everyone sees theirs on the home screen.")
             }
           >
-            Save draw
+            Save pairings
           </button>
         </div>
       </div>

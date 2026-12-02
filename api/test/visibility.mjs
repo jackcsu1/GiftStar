@@ -1,4 +1,4 @@
-// Local visibility checks for Secret Santa draws and own-list claims.
+// Local visibility checks for name drawings and own-list claims.
 // Uses a throwaway D1 directory and a temporary wrangler dev server.
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -110,22 +110,22 @@ try {
       ('allison', 'Allison', 'Wittern', 0, 2, 0),
       ('britt', 'Britt', 'Hodge', 0, 3, 0),
       ('matt', 'Matt', 'Wittern', 0, 4, 1),
-      ('roger', 'Roger', 'Wittern', 0, 5, 0),
+      ('roger', 'Grandpa Roger', 'Wittern', 0, 5, 0),
       ('kaley', 'Kaley', 'Hodge', 0, 6, 1),
       ('evan', 'Evan', 'Wittern', 1, 7, 0);
      INSERT INTO assignments (occasion, giver_id, recipient_id) VALUES ('christmas-2026', 'matt', 'kaley');`,
   );
   await run(["d1", "execute", "giftstar", "--local", "--persist-to", persist, "--file", people]);
-  await run(["d1", "execute", "giftstar", "--local", "--persist-to", persist, "--file", path.join(root, "migrations/0009_secret_santa_2026.sql")]);
+  await run(["d1", "execute", "giftstar", "--local", "--persist-to", persist, "--file", path.join(root, "migrations/0009_name_drawing.sql")]);
 
   const pairs = await query(
-    "SELECT g.name AS giver, r.name AS recipient FROM draw_assignments a JOIN people g ON g.id = a.giver_id JOIN people r ON r.id = a.recipient_id WHERE a.draw_id = 'secret-santa-2026' ORDER BY g.name",
+    "SELECT g.name AS giver, r.name AS recipient FROM draw_assignments a JOIN people g ON g.id = a.giver_id JOIN people r ON r.id = a.recipient_id WHERE a.draw_id = 'christmas-2026-names' ORDER BY g.name",
   );
   assert.deepEqual(
     pairs.map((p) => `${p.giver}->${p.recipient}`),
-    ["Allison->Britt", "Britt->Matt", "Chelsea->Allison", "Matt->Roger", "Roger->Chelsea"],
+    ["Allison->Britt", "Britt->Matt", "Chelsea->Allison", "Grandpa Roger->Chelsea", "Matt->Grandpa Roger"],
   );
-  const excluded = await query("SELECT person_a, person_b FROM draw_exclusions WHERE draw_id = 'secret-santa-2026' ORDER BY person_a");
+  const excluded = await query("SELECT person_a, person_b FROM draw_exclusions WHERE draw_id = 'christmas-2026-names' ORDER BY person_a");
   assert.deepEqual(excluded, [
     { person_a: "allison", person_b: "matt" },
     { person_a: "britt", person_b: "chelsea" },
@@ -141,11 +141,11 @@ try {
       ('allison', 'Allison', 'Wittern', 0, 2),
       ('britt', 'Britt', 'Hodge', 0, 3),
       ('matt', 'Matt', 'Wittern', 0, 4),
-      ('roger', 'Grandpa Roger', 'Wittern', 0, 5);`,
+      ('roger', 'Roger', 'Wittern', 0, 5);`,
   );
   await run(["d1", "execute", "giftstar", "--local", "--persist-to", badPersist, "--file", badPeople]);
-  const failed = await run(["d1", "execute", "giftstar", "--local", "--persist-to", badPersist, "--file", path.join(root, "migrations/0009_secret_santa_2026.sql")], { allowFail: true });
-  assert.notEqual(failed.code, 0, "a non-exact Roger name must not load the draw");
+  const failed = await run(["d1", "execute", "giftstar", "--local", "--persist-to", badPersist, "--file", path.join(root, "migrations/0009_name_drawing.sql")], { allowFail: true });
+  assert.notEqual(failed.code, 0, "a person named only Roger must not be treated as Grandpa Roger");
   const { out: badOut } = await run(["d1", "execute", "giftstar", "--local", "--persist-to", badPersist, "--json", "--command", "SELECT COUNT(*) AS n FROM draws"]);
   const badDraws = JSON.parse(badOut.slice(badOut.indexOf("[")))[0].results[0].n;
   assert.equal(badDraws, 0);
@@ -170,7 +170,7 @@ try {
     chelsea: "Allison",
     allison: "Britt",
     britt: "Matt",
-    matt: "Roger",
+    matt: "Grandpa Roger",
     roger: "Chelsea",
   };
   for (const [id, recipient] of Object.entries(expectRecipient)) {
@@ -178,7 +178,7 @@ try {
     assert.equal(home.status, 200, JSON.stringify(home.data));
     assert.equal(home.data.my_draws.length, 1, id);
     assert.equal(home.data.my_draws[0].recipient.name, recipient);
-    assert.equal(home.data.my_draws[0].name, "Secret Santa 2026");
+    assert.equal(home.data.my_draws[0].name, "Christmas 2026");
     assert.equal(JSON.stringify(home.data.my_draws).includes("giver"), false);
     const others = Object.values(expectRecipient).filter((name) => name !== recipient);
     for (const name of others) assert.equal(home.data.my_draws.some((d) => d.recipient.name === name), false);
@@ -186,7 +186,9 @@ try {
 
   const matt = await api("GET", "/home", { token: tokens.matt, person: "matt" });
   assert.equal(matt.data.assignment.name, "Kaley");
-  assert.equal(matt.data.my_draws[0].recipient.name, "Roger");
+  assert.equal(matt.data.assignment.household, "Hodge");
+  assert.equal(matt.data.my_draws[0].recipient.name, "Grandpa Roger");
+  assert.equal(matt.data.my_draws[0].recipient.household, "Wittern");
 
   const evan = await api("GET", "/home", { token: tokens.evan, person: "evan" });
   assert.equal(evan.data.assignment, null);
@@ -202,8 +204,8 @@ try {
   const invalid = await api("PUT", "/admin/draws", {
     admin: true,
     body: {
-      id: "secret-santa-2026",
-      name: "Secret Santa 2026",
+      id: "christmas-2026-names",
+      name: "Christmas 2026",
       assignments: [
         { giver_id: "chelsea", recipient_id: "britt" },
         { giver_id: "britt", recipient_id: "allison" },
@@ -219,7 +221,7 @@ try {
   });
   assert.equal(invalid.status, 400);
   assert.match(invalid.data.error, /can't draw each other/);
-  const still = await query("SELECT recipient_id FROM draw_assignments WHERE draw_id = 'secret-santa-2026' AND giver_id = 'chelsea'");
+  const still = await query("SELECT recipient_id FROM draw_assignments WHERE draw_id = 'christmas-2026-names' AND giver_id = 'chelsea'");
   assert.equal(still[0].recipient_id, "allison");
 
   const selfDraw = await api("PUT", "/admin/draws", {

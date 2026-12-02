@@ -1,4 +1,4 @@
-name: Check Secret Santa roster names
+name: Check name-drawing roster names
 
 on:
   pull_request:
@@ -33,6 +33,6 @@ jobs:
             exit 1
           fi
           sed -i "s/00000000-0000-0000-0000-000000000000/$id/" wrangler.toml
-          npx wrangler d1 execute giftstar --remote --json --command "SELECT (SELECT COUNT(*) FROM people WHERE name = 'Chelsea') AS chelsea, (SELECT COUNT(*) FROM people WHERE name = 'Allison') AS allison, (SELECT COUNT(*) FROM people WHERE name = 'Britt') AS britt, (SELECT COUNT(*) FROM people WHERE name = 'Matt') AS matt, (SELECT COUNT(*) FROM people WHERE name = 'Roger') AS roger, (SELECT COUNT(*) FROM people WHERE name = 'Grandpa Roger') AS grandpa_roger" > counts.json
+          npx wrangler d1 execute giftstar --remote --json --command "SELECT (SELECT COUNT(*) FROM people WHERE name = 'Chelsea') AS chelsea, (SELECT COUNT(*) FROM people WHERE name = 'Allison') AS allison, (SELECT COUNT(*) FROM people WHERE name = 'Britt') AS britt, (SELECT COUNT(*) FROM people WHERE name = 'Matt') AS matt, (SELECT COUNT(*) FROM people WHERE name = 'Grandpa Roger') AS grandpa_roger" > counts.json
           jq '.[0].results[0]' counts.json
-          jq -e '.[0].results[0] | .chelsea == 1 and .allison == 1 and .britt == 1 and .matt == 1 and .roger == 1' counts.json
+          jq -e '.[0].results[0] | .chelsea == 1 and .allison == 1 and .britt == 1 and .matt == 1 and .grandpa_roger == 1' counts.json

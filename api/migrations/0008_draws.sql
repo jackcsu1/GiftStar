@@ -1,5 +1,5 @@
--- Named Secret Santa draws. A year can have more than one (separate family
--- groups). Each person in a draw gives once and receives once.
+-- Named draws. A year can have more than one (separate family groups).
+-- Each person in a draw gives once and receives once.
 -- An exclusion is unordered: neither person may draw the other.
 
 CREATE TABLE draws (

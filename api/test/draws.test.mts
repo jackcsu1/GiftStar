@@ -23,7 +23,7 @@ const exclusions: ExclusionInput[] = [
   { person_a: "matt", person_b: "allison" },
 ];
 
-test("Secret Santa 2026 pairs pass, including exclusions stored in either direction", () => {
+test("the 2026 name drawing passes, including exclusions stored in either direction", () => {
   assert.equal(validateDraw(secretSanta, exclusions, names), null);
   assert.equal(
     validateDraw(

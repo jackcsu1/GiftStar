@@ -269,7 +269,7 @@ app.put("/api/admin/assignments", admin, async (c) => {
   return c.json({ ok: true });
 });
 
-// Named draws (Secret Santa and any later family group). Admin sees every
+// Named draws (another family group, and any later one). Admin sees every
 // pair so they can enter or replace a draw. Signed-in routes below never do.
 app.get("/api/admin/draws", admin, async (c) => {
   const [draws, assignments, exclusions] = await Promise.all([
@@ -406,18 +406,18 @@ app.get("/api/home", async (c) => {
       me.id,
       ...hiddenArgs(me),
     ),
-    first(
+    first<{ id: string; name: string; household: string }>(
       c.env.DB,
-      `SELECT p.id, p.name FROM assignments a JOIN people p ON p.id = a.recipient_id
+      `SELECT p.id, p.name, p.household FROM assignments a JOIN people p ON p.id = a.recipient_id
        WHERE a.occasion = ? AND a.giver_id = ? AND ? = 1`,
       occ,
       me.id,
       me.in_drawing,
     ),
     // Only the signed-in giver's recipients. Never who drew them, and never anyone else's pair.
-    all<{ id: string; name: string; recipient_id: string; recipient_name: string }>(
+    all<{ id: string; name: string; recipient_id: string; recipient_name: string; recipient_household: string }>(
       c.env.DB,
-      `SELECT d.id AS id, d.name AS name, p.id AS recipient_id, p.name AS recipient_name
+      `SELECT d.id AS id, d.name AS name, p.id AS recipient_id, p.name AS recipient_name, p.household AS recipient_household
        FROM draw_assignments a
        JOIN draws d ON d.id = a.draw_id
        JOIN people p ON p.id = a.recipient_id
@@ -460,7 +460,11 @@ app.get("/api/home", async (c) => {
     me: { id: me.id, name: me.name, is_kid: me.is_kid, in_drawing: me.in_drawing, is_admin: me.is_admin },
     people,
     assignment,
-    my_draws: myDraws.map((d) => ({ id: d.id, name: d.name, recipient: { id: d.recipient_id, name: d.recipient_name } })),
+    my_draws: myDraws.map((d) => ({
+      id: d.id,
+      name: d.name,
+      recipient: { id: d.recipient_id, name: d.recipient_name, household: d.recipient_household },
+    })),
     removed,
     unanswered: unanswered?.n ?? 0,
     answers,

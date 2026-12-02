@@ -5,7 +5,7 @@ import { groupByHousehold } from "./Join";
 import { Avatar, Loading, useToast } from "./ui";
 import { go } from "./router";
 
-type Recipient = { id: string; name: string };
+type Recipient = { id: string; name: string; household?: string };
 type HomeData = {
   me: { id: string; name: string; is_kid: number; in_drawing: number; is_admin: number };
   people: (PersonSummary & { ideas: number; signed_in: number })[];
@@ -33,8 +33,8 @@ export function Home() {
   const shoppingByPerson = groupBy(data.myClaims, (c) => c.owner_name);
   const draws = data.my_draws ?? [];
   const cards = [
-    ...(data.assignment ? [{ key: "occasion", draw: null as string | null, person: data.assignment }] : []),
-    ...draws.map((d) => ({ key: d.id, draw: d.name, person: d.recipient })),
+    ...(data.assignment ? [{ key: "occasion", person: data.assignment }] : []),
+    ...draws.map((d) => ({ key: d.id, person: d.recipient })),
   ];
 
   return (
@@ -42,7 +42,7 @@ export function Home() {
       <h1 style={{ paddingTop: 20 }}>Merry Christmas, {me.name.replace(/^(Grandpa|Grandma)\s+/, "")}!</h1>
 
       {cards.map((card) => (
-        <BuyingFor key={card.key} person={card.person} drawName={cards.length > 1 ? card.draw : null} />
+        <BuyingFor key={card.key} person={card.person} group={cards.length > 1 ? card.person.household : null} />
       ))}
       {cards.length === 0 && !!me.in_drawing && (
         <div className="card highlight stack">
@@ -137,12 +137,13 @@ export function Home() {
   );
 }
 
-function BuyingFor({ person, drawName }: { person: Recipient; drawName?: string | null }) {
+function BuyingFor({ person, group }: { person: Recipient; group?: string | null }) {
+  const shown = person.name.replace(/^(Grandpa|Grandma)\s+/, "");
   return (
     <div className="card highlight stack">
-      {drawName && (
+      {group && (
         <p className="small muted" style={{ fontWeight: 700 }}>
-          {drawName.toUpperCase()}
+          {group}
         </p>
       )}
       <p className="small muted" style={{ fontWeight: 700 }}>
@@ -151,7 +152,7 @@ function BuyingFor({ person, drawName }: { person: Recipient; drawName?: string 
       <button className="person" style={{ background: "transparent", border: 0, boxShadow: "none", padding: 0 }} onClick={() => go(`/p/${person.id}`)}>
         <span className="row">
           <Avatar id={person.id} name={person.name} />
-          <h2>{person.name} →</h2>
+          <h2>{shown} →</h2>
         </span>
       </button>
       <p className="small muted">And everyone shops for the kids!</p>
